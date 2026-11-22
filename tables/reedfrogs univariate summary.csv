@@ -1,0 +1,7 @@
+"Variable","Type","Label","Description","Summary"
+"tank","integer","Tank","Experimental unit (tank ID)","48 tanks"
+"density","integer","Initial density","Number of tadpoles added at start","16 tanks each of 10, 25, and 35 tadpoles"
+"pred","factor","Predator presence","Predator added to tank","24 tanks without predator, 24 tanks with predator"
+"large","numeric","Initial larvae size","Small or large larvae size","24 tanks with small tadpoles, 24 tanks with large tadpoles"
+"surv","integer","Survivors","Number of tadpoles surviving","Min: 4, Mean: 16.3, Max: 35"
+"propsurv","numeric","Survival proportion","Survivors divided by initial density","Min: 0.11, Mean: 0.72, Max: 1"

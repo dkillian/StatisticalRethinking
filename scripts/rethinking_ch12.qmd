@@ -1,0 +1,299 @@
+---
+title: "Statistical Rethinking"
+subtitle: "Chapter 12 - Multilevel models"
+author: "Dan Killian"
+date: 1-1-2026
+toc: true
+toc-depth: 3
+number-sections: true
+format:
+  html:
+    code-fold: true
+    page-layout: full
+execute: 
+  keep-md: true
+project: 
+  execute-dir: project
+editor: visual
+reference-location: margin
+---
+
+```{r global_options, include=F, warning=F, message=F, echo=F, error=F}
+library(here)
+library(knitr)
+source("../../prep (May 2025).r")
+```
+
+
+# Multilevel tadpoles
+
+```{r}
+data(reedfrogs)
+
+d <- reedfrogs %>%
+  mutate(tank=1:nrow(reedfrogs),
+         pred=factor(pred), # ifelse(pred=="yes", 1,0),
+         large=ifelse(size=="big", 1,0)) %>%
+  select(tank, density, pred, large, 
+         surv, propsurv)
+
+rm(reedfrogs)
+```
+
+
+```{r}
+head(d) %>%
+  flextable()
+```
+
+Each row is a tank. We have two treatments: number of fish in the tank (density), and the introduction of predators in the tank. The outcome is survival, and a post-treatment outcome is the size of the frogs among those who survived. 
+
+```{r}
+univar <- read_csv("../tables/reedfrogs univariate summary.csv",
+                   show_col_types = F)
+
+univar %>% 
+  flextable()
+```
+
+A directed acyclic graph (DAG) of our data could be:
+
+```{r}
+
+# dat <- dagify(Survival ~ Predation,
+#               Size ~ Survival,
+#               Survival ~ Density,
+#               Survival ~ Tank)
+# plot(dat)
+# #ggdag(dat)
+```
+
+
+```{r}
+mvar <- read_csv("../tables/reedfrogs multivariate summary.csv")
+
+mvar %>%
+  flextable()
+```
+
+
+grViz
+
+```{r}
+
+library(DiagrammeR)
+
+grViz("
+digraph reedfrogs_dag {
+  
+  # Graph settings
+  graph [rankdir=LR, bgcolor=transparent]
+  
+  # Node definitions
+  node [shape=plaintext, fontsize=14]
+  
+  Density [label='Density']
+  Pred [label='Predators']
+  Size [label='Size']
+  Surv [label='Survival']
+  Tank [label='Tank\n(unobserved)', style=dashed]
+  
+  # Edges (causal relationships)
+  Density -> Surv
+  Pred -> Surv
+  Size -> Surv
+  Tank -> Surv
+  
+  # Styling
+  edge [color=gray40, penwidth=1.5]
+}
+")
+```
+
+
+```{r}
+
+library(DiagrammeR)
+grViz("
+digraph {
+  
+  rankdir = LR
+  
+  # nodes
+  
+  node [shape = box, style=filled, fillcolor=aliceblue, fontname = Helvetica]
+  
+  Survival 
+  Size [label='Larvae size'] 
+  Predation 
+  Density 
+  Tank [label='Experimental variation\nacross 48 tanks']
+  
+  # edges
+  
+{Density, Predation, Size} -> Tank
+Tank -> Survival
+}
+")
+```
+
+We are interested in the interaction of two experimental treatments: tank density and the presence of predators. We will disregard larvae size for the moment. 
+
+```{r}
+grViz("
+digraph experimental_tree {
+  
+  graph [rankdir=LR bgcolor=transparent, splines=ortho]
+  
+  node [shape=box, fontsize=11, style='filled,rounded']
+  
+  # Root
+  root [label='Reedfrogs\nExperiment', fillcolor='lightblue', fontsize=12]
+  
+  # Density levels
+  d10 [label='Density = 10', fillcolor='lightyellow']
+  d25 [label='Density = 25', fillcolor='lightyellow']
+  d35 [label='Density = 35', fillcolor='lightyellow']
+  
+  # Size levels (for each density)
+  d10_small [label='Small', fillcolor='lightcyan']
+  d10_large [label='Large', fillcolor='lightcyan']
+  d25_small [label='Small', fillcolor='lightcyan']
+  d25_large [label='Large', fillcolor='lightcyan']
+  d35_small [label='Small', fillcolor='lightcyan']
+  d35_large [label='Large', fillcolor='lightcyan']
+  
+  # Predator levels and outcomes
+  d10_small_no [label='No pred\nSurv = 0.925', fillcolor='aliceblue', shape=box]
+  d10_small_pred [label='Predators\nSurv = 0.750', fillcolor='lightpink', shape=box]
+  d10_large_no [label='No pred\nSurv = 0.900', fillcolor='aliceblue', shape=box]
+  d10_large_pred [label='Predators\nSurv = 0.650', fillcolor='lightpink', shape=box]
+  
+  d25_small_no [label='No pred\nSurv = 0.900', fillcolor='aliceblue', shape=box]
+  d25_small_pred [label='Predators\nSurv = 0.510', fillcolor='lightpink', shape=box]
+  d25_large_no [label='No pred\nSurv = 0.940', fillcolor='aliceblue', shape=box]
+  d25_large_pred [label='Predators\nSurv = 0.320', fillcolor='lightpink', shape=box]
+  
+  d35_small_no [label='No pred\nSurv = 0.936', fillcolor='aliceblue', shape=box]
+  d35_small_pred [label='Predators\nSurv = 0.586', fillcolor='lightpink', shape=box]
+  d35_large_no [label='No pred\nSurv = 0.936', fillcolor='aliceblue', shape=box]
+  d35_large_pred [label='Predators\nSurv = 0.307', fillcolor='lightpink', shape=box]
+  
+  # Edges - First level
+  root -> {d10 d25 d35}
+  
+  # Second level - size
+  d10 -> {d10_small d10_large}
+  d25 -> {d25_small d25_large}
+  d35 -> {d35_small d35_large}
+  
+  # Third level - predators and outcomes
+  d10_small -> {d10_small_no d10_small_pred}
+  d10_large -> {d10_large_no d10_large_pred}
+  d25_small -> {d25_small_no d25_small_pred}
+  d25_large -> {d25_large_no d25_large_pred}
+  d35_small -> {d35_small_no d35_small_pred}
+  d35_large -> {d35_large_no d35_large_pred}
+  
+  edge [color=gray40]
+}
+")
+```
+
+
+We could examine the effect of these treatments across all tanks, ignoring individual tanks. This is called complete pooling. In that we treat all data as coming from a single source.
+
+We could examine the effect of these treatments for each tank, ignoring any overall effect across tanks. This is called no pooling, in that each tank provides its own treatment effect estimate without any knowledge about the estimates from other tanks. 
+
+Multilevel uses regularization to find the right balance between these two extremes. 
+
+Let us proceed with estimation models for complete pooling and no pooling. 
+
+## Complete pooling ---- 
+
+```{r}
+
+g1 <- glm(cbind(surv, density - surv) ~ density * pred,
+          family=binomial,
+          data=d)
+
+summary(g1)
+
+```
+Get the survival probabilities
+
+```{r}
+newdat <- expand.grid(
+  density = sort(unique(d$density)),
+  pred    = factor(c("no", "pred"))
+)
+
+newdat
+
+```
+
+```{r}
+newdat$eta <- predict(g1, newdata = newdat, type = "link")
+newdat$p   <- plogis(newdat$eta)
+newdat
+
+```
+
+
+## No pooling ---- 
+
+
+## Adaptive pooling (multilevel) ---- 
+
+
+
+```{r}
+
+#d <- d %>%
+#  mutate(tank=1:48)
+
+dat <- list(
+  S = d$surv,
+  N = d$density,
+  tank = d$tank
+)
+
+# m13.1 <- ulam(
+#   alist(
+#     S ~ dbinom(N,p),
+#     logit(p) <- a[tank],
+#     a[tank] ~ dnorm(0,1.5)
+#   ),
+#   data=dat, 
+#   chains=4, 
+#   log_lik=T,
+#   cmdstan = T,
+#   cores=8,
+#   iter=2000
+# )
+
+```
+
+```{r}
+# precis(m13.1, depth=2)
+```
+
+```{r}
+
+# b1 <- brm(surv ~ 1|tank,
+#           family="binomial",
+#           data=d,
+#           backend="cmdstanr",
+#           chains=4,
+#           iter=2000,
+#           cores=8)
+
+```
+
+```{r}
+
+# summary(b1)
+# 
+# ranef(b1)
+
+```
