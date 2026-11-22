@@ -9,6 +9,8 @@ notes from McElreath's text Statistical Rethinking
 
 [Chapter 8](https://dkillian.github.io/StatisticalRethinking/scripts/rethinking_ch8.html)
 
+[Multilevel models](https://dkillian.github.io/StatisticalRethinking/scripts/rethinking_ch13.html)
+
 [Chapter 13](https://dkillian.github.io/StatisticalRethinking/scripts/rethinking_ch13.html)
 
 [Week 1](https://dkillian.github.io/StatisticalRethinking/rethinking%202024/rethinking2024wk1.html)
