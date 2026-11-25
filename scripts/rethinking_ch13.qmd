@@ -253,10 +253,10 @@ Our first model will impose a regularizing prior on the survival probabilities a
 ### rethinking
 
 ```{r}
-dat <- list(
-  S = d$surv,
-  N = d$density,
-  tank = d$tank )
+# dat <- list(
+#   S = d$surv,
+#   N = d$density,
+#   tank = d$tank )
 
 # approximate posterior
 # dir.create("../models/cmdstan", recursive = TRUE, showWarnings = FALSE)
@@ -368,7 +368,7 @@ The previous model had a single prior for each tank. This model generates a prio
 Here is the model in code: 
 
 ```{r}
-# dir.create("../models/cmdstan", recursive = TRUE, showWarnings = FALSE)
+dir.create("../models/cmdstan", recursive = TRUE, showWarnings = FALSE)
 # 
 # m13.2 <- ulam(
 #   alist(
@@ -525,6 +525,110 @@ ggplot(pop, aes(tank_p)) +
 ```
 
 
+## Simulating from a model
+
+Now that we have our multilevel intercepts model, how might we suppose it applies to a broader feature set found in nature? We will simulate from this model and explore the posterior distributions. 
+
+```{r}
+a_bar <- 1.5
+sigma <- 1.5
+nponds <- 60
+Ni <- as.integer( rep( c(5,10,25,35) , each=15 ) )
+```
+
+```{r}
+set.seed(5005)
+a_pond <- rnorm( nponds , mean=a_bar , sd=sigma )
+
+ggplot(tibble(log_odds = a_pond), aes(log_odds)) +
+  geom_density(color="dodgerblue2",
+               fill="dodgerblue2",
+               alpha=.4) +
+  density_style() +
+  scale_x_continuous(limits=c(-3,7),
+                     breaks=-3:7) +
+  labs(title = "Distribution of simulated log odds of pond survival")
+```
+
+```{r}
+dsim <- data.frame( pond=1:nponds , Ni=Ni , true_a=a_pond )
+dsim %>%
+  head(5) %>%
+  flextable()
+```
+
+Note how survival is independent of density so far in this simulated data
+
+```{r}
+dsim$Si <- rbinom( nponds , prob=logistic(dsim$true_a) , size=dsim$Ni )
+
+dsim$p_nopool <- dsim$Si / dsim$Ni
+
+dat <- list( Si=dsim$Si , Ni=dsim$Ni , pond=dsim$pond )
+
+# dir.create("../models/cmdstan", recursive = TRUE, showWarnings = FALSE)
+# 
+# m13.3 <- ulam(
+#   alist(
+#     Si ~ dbinom( Ni , p ),
+#     logit(p) <- a_pond[pond],
+#     a_pond[pond] ~ dnorm( a_bar , sigma ),
+#     a_bar ~ dnorm( 0 , 1.5 ),
+#     sigma ~ dexp( 1 )
+#   ), data=dat , chains=4, log_lik=T)
+# 
+# m13.3post <- extract.samples(m13.3)
+# 
+# saveRDS(m13.3, "../models/m13_3.rds")
+# saveRDS(m13.3post, file="../models/m13_3post.rds")
+
+m13.3 <- readRDS("../models/m13_3.rds")
+m13.3post <- readRDS("../models/m13_3post.rds")
+```
+
+```{r}
+precis(m13.3, depth=2)
+```
+```{r}
+compare(m13.1, m13.2, m13.3, func=WAIC)
+```
+```{r}
+dsim$p_partpool <- apply( inv_logit(m13.3post$a_pond) , 2 , mean )
+dsim$p_true <- inv_logit( dsim$true_a )
+dsim$nopool_error <- abs( dsim$p_nopool - dsim$p_true )
+dsim$partpool_error <- abs( dsim$p_partpool - dsim$p_true )
+dsim$diff <- round(abs(dsim$nopool_error) - abs(dsim$partpool_error), 3)
+mean(dsim$diff)
+```
+Partial pooling estimates reduce error in survival probabilities by an average of 1.7 percent per tank. 
+
+```{r}
+ggplot(dsim, aes(pond)) +
+  geom_point(aes(y=p_true),
+             color="grey60",
+             size=2,
+             alpha=.4) +
+  geom_point(aes(y=p_nopool),
+             color="indianred",
+             size=1,
+             alpha=.4) +
+  geom_point(aes(y=p_partpool),
+             color="dodgerblue2",
+             size=1,
+             alpha=.4) +
+  scale_x_continuous(breaks=c(1,16,32,48,60)) +
+  scale_y_continuous(labels=percent,
+                     sec.axis=dup_axis()) +
+  annotate("text", x=8, y=.04, label="5 tadpoles", color=viridis(1)) +
+  annotate("text", x=24, y=.04, label="10 tadpoles", color=viridis(2)) +
+  annotate("text", x=40, y=.04, label="25 tadpoles", color=viridis(3)) +
+  annotate("text", x=54, y=.04, label="35 tadpoles", color=viridis(4)) +
+  labs(x="",
+       y="",
+       title="Tadpole survival probabilities per tank",
+       caption="True estimates\nNo pooling\nPartial pooling")
+```
+
 
 # Annex: Models in brms and rstan
 
@@ -547,6 +651,7 @@ ggplot(pop, aes(tank_p)) +
 # )
 # 
 # saveRDS(m13.1_brms, file="../models/m13.1_brms.rds")
+
 m13.1_brms <- readRDS("../models/m13.1_brms.rds")
 
 summary(m13.1_brms)
@@ -585,7 +690,7 @@ tank_prob_brms %>%
 # saveRDS(m13.1_rstanarm, file="../models/m13.1_rstan.rds")
 m13.1_rstan <- readRDS("../models/m13.1_rstan.rds")
 
-summary(m13.1_rstan)
+# summary(m13.1_rstan)
 ```
 
 
@@ -634,5 +739,96 @@ m13.1cp %>%
 
 ## Multilevel intercepts
 
+### brms
+
+```{r}
+# m13.2_brms <- brm(
+#   data = dat,
+#   family = binomial,
+#   S | trials(N) ~ 1 + (1 | tank),
+#   prior = c(
+#     prior(normal(0, 1.5), class = Intercept),
+#     prior(exponential(1), class = sd)
+#   ),
+#   chains = 4,
+#   cores = 4,
+#   seed = 5721,
+#   backend = "rstan",
+#   file = "../models/m13_2_brms"
+# )
+# 
+# m13.2_brms_post <- as_draws_df(m13.2_brms)
+# 
+# saveRDS(m13.2_brms, "../models/m13_2 brm.rds")
+# saveRDS(m13.2_brms_post, file="../models/m13_2_brms_post.rds")
+
+m13.2_brms <- readRDS("../models/m13_2 brm.rds")
+m13.2_brms_post <- readRDS("../models/m13_2_brms_post.rds")
+```
+
+```{r}
+tanks <- tibble(tank = 1:48, N=1L)
+
+# brms: draws are already on the probability scale with transform = TRUE
+lp_brms <- posterior_linpred(m13.2_brms, newdata = tanks, transform = TRUE)
+
+tank_prob_brms <- tibble(
+  tank  = tanks$tank,
+  mean  = colMeans(lp_brms),
+  lower = apply(lp_brms, 2, quantile, 0.055),
+  upper = apply(lp_brms, 2, quantile, 0.945)
+)
+
+tank_prob_brms %>%
+  head(5) %>%
+  flextable()
+
+```
+
+
+
+### rstanarm
+
+
+```{r}
+# options(mc.cores = parallel::detectCores())
+
+# m13.2_rstanarm <- stan_glmer(
+#   cbind(surv, density - surv) ~ 1 + (1 | tank),
+#   data = d,
+#   family = binomial(link = "logit"),
+#   prior_intercept = rstanarm::normal(0, 1.5, autoscale = FALSE),
+#   prior_covariance = decov(),
+#   chains = 4,
+#   cores = 4,
+#   seed = 2859,
+#   iter = 2000
+# )
+# 
+# m13.2_rstanarm_post <- as.data.frame(m13.2_rstanarm)
+# 
+# saveRDS(m13.2_rstanarm, "../models/m13_2_rstanarm.rds")
+# saveRDS(m13.2_rstanarm_post, "../models/m13_2_rstanarm_post.rds")
+
+m13.2_rstan <- readRDS("../models/m13_2_rstanarm.rds")
+m13.2_rstan_post <- readRDS("../models/m13_2_rstanarm_post.rds")
+```
+
+```{r}
+
+# rstanarm: same approach
+lp_rstan <- posterior_linpred(m13.2_rstan, newdata = tanks, transform = TRUE)
+
+tank_prob_rstan <- tibble(
+  tank  = tanks$tank,
+  mean  = colMeans(lp_rstan),
+  lower = apply(lp_rstan, 2, quantile, 0.055),
+  upper = apply(lp_rstan, 2, quantile, 0.945)
+)
+
+tank_prob_rstan %>%
+  head(5) %>%
+  flextable()
+```
 
 
