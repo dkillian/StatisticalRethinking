@@ -603,6 +603,10 @@ mean(dsim$diff)
 Partial pooling estimates reduce error in survival probabilities by an average of 1.7 percent per tank. 
 
 ```{r}
+ot <- d %>%
+  group_by(density) %>%
+  summarise(mn=mean(propsurv))
+
 ggplot(dsim, aes(pond)) +
   geom_point(aes(y=p_true),
              color="grey60",
@@ -627,6 +631,21 @@ ggplot(dsim, aes(pond)) +
        y="",
        title="Tadpole survival probabilities per tank",
        caption="True estimates\nNo pooling\nPartial pooling")
+```
+
+
+## More than one type of cluster
+
+```{r}
+data(chimpanzees)
+d <- chimpanzees
+rm(chimpanzees)
+
+d <- d %>%
+  mutate(treatment = 1 + prosoc_left + 2*condition)
+```
+```{r}
+lapply(d, frq)
 ```
 
 
